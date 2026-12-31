@@ -16,7 +16,7 @@ PS2_SRCS = $(filter-out $(PSP_ONLY_SRCS),$(GAME_SRCS)) \
            src/platform/dialog_pad.cpp src/platform/ps2/power_ps2.cpp src/platform/ps2/sound_ps2.cpp \
            src/render/ps2/render_ps2.cpp
 
-DS34_EE_SRCS = $(wildcard $(DS34_EE_DIR)/*.c) $(wildcard $(DS34_IOP_DIR)/ds34common.c)
+DS34_EE_SRCS = $(wildcard $(DS34_EE_DIR)/*.c) 
 
 ifeq ($(ALLOC_TRACE),1)
 PS2_SRCS += src/platform/ps2/alloc_trace_ps2.cpp
