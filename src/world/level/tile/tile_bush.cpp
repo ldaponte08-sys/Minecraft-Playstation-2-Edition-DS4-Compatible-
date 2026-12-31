@@ -1,0 +1,197 @@
+
+#include "world/level/tile/tile_behavior.h"
+#include "world/level/levelgen/gen_features.h"
+#include "world/level/levelgen/gen_random.h"
+#include <stdlib.h>
+
+static bool mushroomCanSurvive(World* w, int x, int y, int z) {
+    if (y < 0 || y >= WORLD_H) return false;
+    const unsigned char below = worldBlock(w, x, y - 1, z);
+    return below == BLOCK_MYCELIUM || (lightDaytimeRawAt(w, x, y, z) < 13 && isOpaque(below));
+}
+
+bool bushCanSurviveWith(World* w, unsigned char id, int data, int x, int y, int z) {
+    if (id == BLOCK_MUSHROOM_BROWN || id == BLOCK_MUSHROOM_RED) return mushroomCanSurvive(w, x, y, z);
+    if (!bushMayPlaceOn(w, id, data, x, y, z)) return false;
+    return lightRawAt(w, x, y, z) >= 8 || worldCanSeeSky(w, x, y, z);
+}
+
+bool bushFamilyCanSurvive(World* w, unsigned char id, int x, int y, int z) {
+    if (id == BLOCK_MUSHROOM_BROWN || id == BLOCK_MUSHROOM_RED) return mushroomCanSurvive(w, x, y, z);
+
+    if (!bushMayPlaceOn(w, id, (int)worldData(w, x, y, z), x, y, z)) return false;
+
+    return lightRawAt(w, x, y, z) >= 8 || worldCanSeeSky(w, x, y, z);
+}
+
+static bool isJungleSapling(World* w, int x, int y, int z) {
+    return worldBlock(w, x, y, z) == BLOCK_SAPLING && (worldData(w, x, y, z) & 3) == 3;
+}
+
+void saplingGrow(World* w, int x, int y, int z) {
+    unsigned char data = worldData(w, x, y, z);
+    gen::Random rnd(rand());
+
+    if ((data & 3) == 3) {
+        for (int ox = 0; ox >= -1; ox--) {
+            for (int oz = 0; oz >= -1; oz--) {
+                if (isJungleSapling(w, x + ox, y, z + oz) &&
+                    isJungleSapling(w, x + ox + 1, y, z + oz) &&
+                    isJungleSapling(w, x + ox, y, z + oz + 1) &&
+                    isJungleSapling(w, x + ox + 1, y, z + oz + 1)) {
+                    int baseHeight = 10 + rnd.nextInt(20);
+                    worldSetTileUpdate(w, x + ox, y, z + oz, BLOCK_AIR, 0);
+                    worldSetTileUpdate(w, x + ox + 1, y, z + oz, BLOCK_AIR, 0);
+                    worldSetTileUpdate(w, x + ox, y, z + oz + 1, BLOCK_AIR, 0);
+                    worldSetTileUpdate(w, x + ox + 1, y, z + oz + 1, BLOCK_AIR, 0);
+                    if (!treeMegaJungle(w, rnd, x + ox, y, z + oz, baseHeight)) {
+                        worldSetTileUpdate(w, x + ox, y, z + oz, BLOCK_SAPLING, data);
+                        worldSetTileUpdate(w, x + ox + 1, y, z + oz, BLOCK_SAPLING, data);
+                        worldSetTileUpdate(w, x + ox, y, z + oz + 1, BLOCK_SAPLING, data);
+                        worldSetTileUpdate(w, x + ox + 1, y, z + oz + 1, BLOCK_SAPLING, data);
+                    }
+                    return;
+                }
+            }
+        }
+    }
+    worldSetTileUpdate(w, x, y, z, BLOCK_AIR, 0);
+
+    if ((data & 3) == 1)      gen::spruceFeature(w, rnd, x, y, z);
+    else if ((data & 3) == 2) gen::birchFeature(w, rnd, x, y, z);
+    else if ((data & 3) == 3) gen::treeFeature(w, rnd, x, y, z, 4 + rnd.nextInt(7), 3, 3, false);
+
+    else if (rnd.nextInt(10) == 0) treeFancyOak(w, rnd, x, y, z, false);
+    else                      gen::treeFeature(w, rnd, x, y, z, 4, 0, 0, false);
+    if (worldBlock(w, x, y, z) == BLOCK_AIR)
+        worldSetTileUpdate(w, x, y, z, BLOCK_SAPLING, data);
+}
+
+bool mushroomGrowTree(World* w, int x, int y, int z) {
+    const unsigned char id = worldBlock(w, x, y, z);
+    const unsigned char data = worldData(w, x, y, z);
+    gen::Random rnd(rand());
+    worldSetTileUpdate(w, x, y, z, BLOCK_AIR, 0);
+    if (gen::hugeMushroomFeature(w, rnd, x, y, z, id == BLOCK_MUSHROOM_RED ? 1 : 0)) return true;
+    worldSetTileUpdate(w, x, y, z, id, data);
+    return false;
+}
+
+void saplingTick(World* w, int x, int y, int z) {
+    if (lightRawAt(w, x, y + 1, z) < 9 || rand() % 7 != 0) return;
+    unsigned char data = worldData(w, x, y, z);
+    if ((data & 8) == 0) {
+
+        worldSetDataNoUpdate(w, x, y, z, (unsigned char)(data | 8));
+        return;
+    }
+    saplingGrow(w, x, y, z);
+}
+
+void mushroomTick(World* w, int x, int y, int z) {
+    if (rand() % 25 != 0) return;
+    unsigned char id = worldBlock(w, x, y, z);
+    int max = 5;
+    for (int xx = x - 4; xx <= x + 4; xx++)
+    for (int zz = z - 4; zz <= z + 4; zz++)
+    for (int yy = y - 1; yy <= y + 1; yy++)
+        if (worldBlock(w, xx, yy, zz) == id && --max <= 0) return;
+
+    int x2 = x + rand() % 3 - 1;
+    int y2 = y + (rand() % 2) - (rand() % 2);
+    int z2 = z + rand() % 3 - 1;
+    for (int i = 0; i < 4; i++) {
+        if (worldBlock(w, x2, y2, z2) == BLOCK_AIR && bushFamilyCanSurvive(w, id, x2, y2, z2)) {
+            x = x2; y = y2; z = z2;
+        }
+        x2 = x + rand() % 3 - 1;
+        y2 = y + (rand() % 2) - (rand() % 2);
+        z2 = z + rand() % 3 - 1;
+    }
+    if (worldBlock(w, x2, y2, z2) == BLOCK_AIR && bushFamilyCanSurvive(w, id, x2, y2, z2)) {
+        worldSetBlockAndData(w, x2, y2, z2, id, 0);
+        worldNotifyNeighborsChanged(w, x2, y2, z2);
+    }
+}
+
+static bool grassWalk(World* w, int& x, int& y, int& z, int steps) {
+    for (int i = 0; i < steps / 16; i++) {
+        x += rand() % 3 - 1;
+
+        y += (rand() % 3) * (rand() % 3 - 1) / 2;
+        z += rand() % 3 - 1;
+        if (worldBlock(w, x, y - 1, z) != BLOCK_GRASS || isOpaque(worldBlock(w, x, y, z)))
+            return false;
+    }
+    return steps > 15;
+}
+
+void bonemealGrass(World* w, int x, int y, int z) {
+    for (int i = 16; i != 64; ++i) {
+        int xx = x, yy = y + 1, zz = z;
+        if (!grassWalk(w, xx, yy, zz, i)) continue;
+        if (worldBlock(w, xx, yy, zz) != BLOCK_AIR) continue;
+
+        const int roll = rand() & 0xF;
+        unsigned char id, data;
+        if (roll == 0)      { id = BLOCK_FLOWER;    data = 0; }
+        else if (roll == 1) { id = BLOCK_ROSE;      data = 0; }
+        else if (roll == 2) { id = BLOCK_TALLGRASS; data = TG_FERN; }
+        else                { id = BLOCK_TALLGRASS; data = TG_TALL_GRASS; }
+
+        if (bushCanSurviveWith(w, id, data, xx, yy, zz))
+            worldSetTileUpdate(w, xx, yy, zz, id, data);
+    }
+}
+
+static float cropGrowthSpeed(World* w, unsigned char id, int x, int y, int z) {
+    float speed = 1.0f;
+    bool horizontal = worldBlock(w, x - 1, y, z) == id || worldBlock(w, x + 1, y, z) == id;
+    bool vertical   = worldBlock(w, x, y, z - 1) == id || worldBlock(w, x, y, z + 1) == id;
+    bool diagonal   = worldBlock(w, x - 1, y, z - 1) == id || worldBlock(w, x + 1, y, z - 1) == id ||
+                      worldBlock(w, x + 1, y, z + 1) == id || worldBlock(w, x - 1, y, z + 1) == id;
+    for (int xx = x - 1; xx <= x + 1; xx++)
+    for (int zz = z - 1; zz <= z + 1; zz++) {
+        float tileSpeed = 0.0f;
+        if (worldBlock(w, xx, y - 1, zz) == BLOCK_FARMLAND)
+            tileSpeed = worldData(w, xx, y - 1, zz) > 0 ? 3.0f : 1.0f;
+        if (xx != x || zz != z) tileSpeed /= 4.0f;
+        speed += tileSpeed;
+    }
+    if (diagonal || (horizontal && vertical)) speed /= 2.0f;
+    return speed;
+}
+
+static int cropGrowthOdds(World* w, unsigned char id, int x, int y, int z, int bias) {
+    int odds = (int)(25.0f / cropGrowthSpeed(w, id, x, y, z)) + bias;
+    return odds < 1 ? 1 : odds;
+}
+
+void cropTick(World* w, int x, int y, int z) {
+    if (lightRawAt(w, x, y, z) < 9) return;
+    unsigned char age = worldData(w, x, y, z);
+    if (age >= 7) return;
+    if (rand() % cropGrowthOdds(w, worldBlock(w, x, y, z), x, y, z, 0) != 0) return;
+    worldSetData(w, x, y, z, age + 1);
+}
+
+void stemTick(World* w, int x, int y, int z, unsigned char id) {
+
+    const unsigned char fruit = stemFruit(id);
+    if (lightRawAt(w, x, y + 1, z) < 9) return;
+    if (rand() % cropGrowthOdds(w, id, x, y, z, 1) != 0) return;
+    unsigned char age = worldData(w, x, y, z);
+    if (age < 7) { worldSetData(w, x, y, z, age + 1); return; }
+    static const signed char dir[4][2] = { {-1,0}, {1,0}, {0,-1}, {0,1} };
+    for (int i = 0; i < 4; i++)
+        if (worldBlock(w, x + dir[i][0], y, z + dir[i][1]) == fruit) return;
+    for (int i = 0; i < 4; i++) {
+        int nx = x + dir[i][0], nz = z + dir[i][1];
+        if (worldBlock(w, nx, y, nz) != BLOCK_AIR) continue;
+        unsigned char below = worldBlock(w, nx, y - 1, nz);
+        if (below != BLOCK_FARMLAND && below != BLOCK_DIRT && below != BLOCK_GRASS) continue;
+        worldSetBlockAndData(w, nx, y, nz, fruit, 0);
+        worldNotifyNeighborsChanged(w, nx, y, nz);
+        return;
+    }
+}

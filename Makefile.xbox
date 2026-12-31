@@ -1,0 +1,63 @@
+include sources.mk
+
+export NXDK_DIR ?= $(HOME)/nxdk
+N        = $(NXDK_DIR)
+OUT      = build/xbox
+EXE      = $(OUT)/mcxbox.exe
+DISC     = $(OUT)/disc
+XBE      = $(DISC)/default.xbe
+ISO      = $(OUT)/mcxbox.iso
+TITLE    = Minecraft: Xbox Edition
+XB_SRCS  = $(filter-out $(PSP_ONLY_SRCS),$(GAME_SRCS)) \
+           src/platform/xbox/sys_xbox.cpp src/platform/xbox/posix_xbox.cpp src/platform/xbox/boot_xbox.cpp \
+           src/platform/xbox/input_xbox.cpp src/platform/xbox/power_xbox.cpp src/platform/xbox/sound_xbox.cpp \
+           src/platform/dialog_pad.cpp src/render/nv2a/render_nv2a.cpp
+
+CXX      = $(N)/bin/nxdk-cxx
+CXXFLAGS = -std=gnu++17 -O2 -fno-exceptions -fbuiltin -fno-math-errno -ffunction-sections -fdata-sections -Wall -Wno-mismatched-tags -Wno-c++11-narrowing -MMD -MP -DPLATFORM_XBOX -DXBOX -DNXDK \
+           -Isrc/platform/xbox/include -Isrc -include posix_xbox.h -I$(OUT)/shaders -I$(N)/lib/libpng/libpng -I$(N)/lib/libpng -I$(N)/lib/zlib/zlib \
+           -I$(N)/lib/sdl/SDL2/include $(EXTRA_CFLAGS)
+LDFLAGS  = -include:_automount_d_drive -stack:524288 -opt:ref -map:$(OUT)/mcxbox.map
+LIBS     = $(addprefix $(N)/lib/,libc++.lib SDL2.lib png.lib zlib.lib pbkit.lib nxdk_hal.lib nxdk_usb.lib nxdk.lib \
+           nxdk_automount_d.lib winapi.lib winmm.lib xboxrt.lib pdclib.lib xboxkrnl.lib)
+OBJS     = $(XB_SRCS:%.cpp=$(OUT)/%.obj)
+VSH      = $(patsubst src/render/nv2a/%,$(OUT)/shaders/%.inl,$(wildcard src/render/nv2a/*.vsh))
+
+all: $(ISO)
+xbe: $(XBE)
+
+$(ISO): $(XBE) $(DISC)/data/.made
+	rm -f $@
+	$(N)/tools/extract-xiso/build/extract-xiso -c $(DISC) $@ > /dev/null
+
+$(XBE): $(EXE)
+	@mkdir -p $(DISC)
+	$(N)/tools/cxbe/cxbe -OUT:$@ -TITLE:"$(TITLE)" $< > $(OUT)/cxbe.log
+	@python3 -c "import struct; f=open('$@','r+b'); d=f.read(0x11C); at=struct.unpack_from('<I',d,0x118)[0]-struct.unpack_from('<I',d,0x104)[0]; f.seek(at+8); f.write(struct.pack('<I',0x4D434F47))"   # the title id (path.cpp): cxbe has no option for it
+
+$(DISC)/data/.made: $(shell find data -type f -not -path 'data/sound/*' | sed 's/ /\\ /g') $(wildcard data-gc/sound/* data-wii/sound/*)
+	rm -rf $(DISC)/data
+	mkdir -p $(DISC)
+	cp -rl data $(DISC)/data
+	rm -rf $(DISC)/data/sound && mkdir $(DISC)/data/sound
+	ln data-wii/sound/music*.bin data-wii/sound/cds.bin data-gc/sound/*.bin $(DISC)/data/sound/
+	touch $@
+
+$(EXE): $(OBJS)
+	$(N)/bin/nxdk-link $(LDFLAGS) -out:$@ $^ $(LIBS)
+
+$(OUT)/shaders/%.vsh.inl: src/render/nv2a/%.vsh
+	@mkdir -p $(dir $@)
+	$(N)/tools/vp20compiler/vp20compiler $< > $@.tmp && mv $@.tmp $@
+
+$(OUT)/src/render/nv2a/render_nv2a.obj: $(VSH)
+
+$(OUT)/%.obj: %.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+clean:
+	rm -rf $(OUT)/src $(OUT)/shaders $(EXE) $(ISO) $(DISC)
+
+.PHONY: all xbe clean
+-include $(OBJS:.obj=.d)

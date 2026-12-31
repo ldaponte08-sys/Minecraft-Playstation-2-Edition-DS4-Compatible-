@@ -1,0 +1,81 @@
+name: Bug report
+description: Something does not work as it should
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: checkboxes
+    id: checked-latest
+    attributes:
+      label: Before you post
+      options:
+        - label: The bug still happens in the latest release
+          required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - PSP 1000
+        - PSP 2000
+        - PSP 3000
+        - PSP Go
+        - PSP Street
+        - PPSSPP
+        - PlayStation 2
+        - PCSX2
+        - Wii
+        - Nintendo 3DS
+        - Xbox, the first one
+        - GameCube (work in progress)
+        - Dolphin
+        - Azahar
+        - xemu
+        - Android
+        - PC (Linux)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The last line of the README.txt that came with the game
+      placeholder: v2.2.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: bug-description
+    attributes:
+      label: What happens, and what should happen instead?
+      placeholder: When I press X, Y happens instead of Z
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Create a new world with seed ...
+        2. Walk to ...
+    validations:
+      required: false
+
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      description: Custom firmware, launcher, where the game is stored, emulator version
+      placeholder: ARK-5, memory stick / wLaunchELF, USB stick
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Pictures, videos or a world
+      description: Drop files here. A zip of the world's folder in saves/ helps a lot.
+    validations:
+      required: false

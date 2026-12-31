@@ -1,0 +1,69 @@
+
+#ifndef MCPSP_WORLD_LEVEL_TILE_ENTITY_CHEST_TILE_ENTITY_H
+#define MCPSP_WORLD_LEVEL_TILE_ENTITY_CHEST_TILE_ENTITY_H
+
+#include "world/level/tile/entity/tile_entity.h"
+#include "world/inventory/filling_container.h"
+
+class CompoundTag;
+class ItemInstance;
+
+class ChestTileEntity : public TileEntity, public Container {
+    typedef TileEntity super;
+public:
+    static const int CONTAINER_SIZE = 27;
+
+    ChestTileEntity();
+    virtual ~ChestTileEntity();
+
+    virtual bool save(CompoundTag* tag);
+    virtual void load(CompoundTag* tag);
+    virtual void tick();
+
+    FillingContainer container;
+
+    bool isBonusChest;
+
+    ChestTileEntity* pair;
+
+    bool pairPending;
+    int  pairX, pairZ;
+
+    void pairWith(ChestTileEntity* other);
+    void unpair();
+    bool canPairWith(TileEntity* te) const;
+    float getModelOffsetX() const;
+
+    bool isMaster() const;
+
+    int  getContainerSize() const { return pair ? 2 * CONTAINER_SIZE : CONTAINER_SIZE; }
+    int  getMaxStackSize() const  { return Container::LARGE_MAX_STACK_SIZE; }
+    ItemInstance* getItem(int i);
+    void          setItem(int i, ItemInstance* item);
+    ItemInstance  removeItem(int i, int count);
+
+    std::string   getName() const { return pair ? "Large Chest" : "Chest"; }
+    bool          stillValid(Player* player) { return TileEntity::stillValid(player); }
+    void          viewersChanged();
+    void          setChanged();
+    void          clearSlot(int i);
+    bool          add(ItemInstance& it);
+
+    float openness, oOpenness;
+    int   openCount;
+
+    void startOpen();
+    void stopOpen();
+
+    ChestTileEntity* openStateOwner();
+
+    bool canOpen() const;
+    bool _canOpenThis() const;
+
+    enum { LID_SOUND_NONE = 0, LID_SOUND_OPEN = 1, LID_SOUND_CLOSE = 2 };
+    int stepOpenness();
+
+    void resolvePendingPair();
+};
+
+#endif

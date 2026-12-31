@@ -1,0 +1,36 @@
+name: Build PlayStation 2 (DS4 USB)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ps2:
+    name: PlayStation 2
+    runs-on: ubuntu-latest
+    container: ps2dev/ps2dev:latest
+    env:
+      P: ps2
+    steps:
+      - name: Install helpers
+        run: apk add --no-cache git zip make
+
+      - uses: actions/checkout@v4
+
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Build PS2
+        run: packaging/build.sh "$P"
+
+      - name: Package PS2
+        run: packaging/package.sh latest "$P"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OldGenCraft-PS2-DS4
+          path: |
+            dist/*.zip
+            build/ps2/mcps2.elf
+          compression-level: 0
