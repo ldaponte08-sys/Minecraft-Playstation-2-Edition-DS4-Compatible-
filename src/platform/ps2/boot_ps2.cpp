@@ -15,7 +15,7 @@
 #include <cstring>
 
 extern "C" {
-#include "ds34usb.h"
+#include ""
 }
 
 #define IRX(n) extern "C" unsigned char n##_irx[]; extern "C" unsigned int size_##n##_irx;
