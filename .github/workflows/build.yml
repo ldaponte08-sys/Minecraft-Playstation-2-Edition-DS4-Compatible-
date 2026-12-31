@@ -22,7 +22,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Build PS2
-        run: packaging/build.sh "$P"
+        run: chmod +x packaging/*.sh && packaging/build.sh "$P"
 
       - name: Package PS2
         run: packaging/package.sh latest "$P"
