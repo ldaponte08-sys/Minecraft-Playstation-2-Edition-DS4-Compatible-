@@ -1,3 +1,4 @@
+.RECIPEPREFIX = >
 include sources.mk
 
 PS2SDK  ?= $(HOME)/ps2dev/ps2sdk
@@ -42,37 +43,37 @@ DS34_EE_OBJS = $(patsubst %.c,$(OUT)/%.o,$(DS34_EE_SRCS))
 OBJS = $(PS2_SRCS:%.cpp=$(OUT)/%.o) $(DS34_EE_OBJS) $(OUT)/vu/chunk_vu1.o $(IRX:%=$(OUT)/irx/%_irx.o) $(OUT)/irx/ds34usb_irx.o
 
 $(BIN): $(OBJS)
-	$(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
+> $(CXX) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 $(DS34_IRX):
-	$(MAKE) -C $(DS34_IOP_DIR)
+> $(MAKE) -C $(DS34_IOP_DIR)
 
 $(OUT)/irx/ds34usb_irx.c: $(DS34_IRX)
-	@mkdir -p $(dir $@)
-	$(PS2SDK)/bin/bin2c $< $@ ds34usb_irx
+> @mkdir -p $(dir $@)
+> $(PS2SDK)/bin/bin2c $< $@ ds34usb_irx
 
 $(OUT)/vu/%.o: src/render/ps2/%.vsm
-	@mkdir -p $(dir $@)
-	$(PS2DEV_DVP)dvp-as $< -o $@
+> @mkdir -p $(dir $@)
+> $(PS2DEV_DVP)dvp-as $< -o $@
 
 $(OUT)/irx/%_irx.c: $(PS2SDK)/iop/irx/%.irx
-	@mkdir -p $(dir $@)
-	$(PS2SDK)/bin/bin2c $< $@ $*_irx
+> @mkdir -p $(dir $@)
+> $(PS2SDK)/bin/bin2c $< $@ $*_irx
 
 $(OUT)/irx/%_irx.o: $(OUT)/irx/%_irx.c
-	$(CC) -c $< -o $@
+> $(CC) -c $< -o $@
 
 $(OUT)/%.o: %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+> @mkdir -p $(dir $@)
+> $(CC) $(CFLAGS) -c $< -o $@
 
 $(OUT)/%.o: %.cpp
-	@mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+> @mkdir -p $(dir $@)
+> $(CXX) $(CXXFLAGS) -c $< -o $@
 
 clean:
-	$(MAKE) -C $(DS34_IOP_DIR) clean
- -rf $(OUT)/src $(OUT)/vu $(OUT)/irx $(BIN)
+> $(MAKE) -C $(DS34_IOP_DIR) clean
+> rm -rf $(OUT)/src $(OUT)/vu $(OUT)/irx $(BIN)
 
 .PHONY: clean $(DS34_IRX)
 -include $(OBJS:.o=.d)
