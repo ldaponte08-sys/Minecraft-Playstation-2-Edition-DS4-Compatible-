@@ -25,12 +25,12 @@ struct Port {
 } s_port[MAX_LOCAL_PLAYERS];
 int s_wake = -1, s_intc = -1;
 
-bool readPad(int port, InputPad* pad);
+bool readDs2Pad(int port, InputPad* pad);
 void freshen(int port) {
     Port& o = s_port[port];
-    if (!o.analogSet && !o.usbActive) return;
+    if (!o.analogSet) return;
     InputPad p;
-    if (!readPad(port, &p)) return;
+    if (!readDs2Pad(port, &p)) return;
     DI();
     o.tapped |= p.buttons & ~o.now.buttons;
     o.now = p;
@@ -43,12 +43,11 @@ void padThread(void*) {
         WaitSema(s_wake);
         for (int i = 0; i < MAX_LOCAL_PLAYERS; i++) {
             Port& o = s_port[i];
+            if (o.usbActive) continue;
             InputPad p;
-
-            if (readPad(i, &p)) o.bad = 0;
+            if (readDs2Pad(i, &p)) o.bad = 0;
             else if (++o.bad < 2) p = o.now;
             DI();
-
             if (++o.unread > 15) o.tapped = 0;
             o.tapped |= p.buttons & ~o.now.buttons;
             o.now = p;
@@ -102,57 +101,62 @@ bool readUsbPad(int port, InputPad* pad) {
     std::memset(raw, 0, sizeof(raw));
     if (ds34usb_get_data(port, raw) < 18) return false;
 
-    const u16 btns = (u16)raw[2] | ((u16)raw[3] << 8);
+    const u16 btns = (u16)raw[0] | ((u16)raw[1] << 8);
     pad->buttons = 0xFFFFu ^ btns;
-    pad->rx = raw[4];
-    pad->ry = raw[5];
-    pad->lx = raw[6];
-    pad->ly = raw[7];
+    pad->rx = raw[2];
+    pad->ry = raw[3];
+    pad->lx = raw[4];
+    pad->ly = raw[5];
     if (!pad->rx && !pad->ry) pad->rx = 1;
     return true;
 }
 
-bool readPad(int port, InputPad* pad) {
+bool readDs2Pad(int port, InputPad* pad) {
     Port& o = s_port[port];
     neutral(pad);
-
-    if (o.open) {
-        const int state = padGetState(port, 0);
-        if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) {
-            if (!o.analogSet && state == PAD_STATE_STABLE) {
-                padSetMainMode(port, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
-                o.analogSet = true;
-            } else {
-                struct padButtonStatus st;
-                if (padRead(port, 0, &st) != 0 && st.mode && st.btns) {
-                    o.usbActive = false;
-                    pad->buttons = 0xFFFFu ^ st.btns;
-                    if ((st.mode >> 4) == 0x7) {
-                        pad->lx = st.ljoy_h; pad->ly = st.ljoy_v;
-                        pad->rx = st.rjoy_h; pad->ry = st.rjoy_v;
-                        if (!pad->rx && !pad->ry) pad->rx = 1;
-                    }
-                    return true;
+    if (!o.open) return false;
+    const int state = padGetState(port, 0);
+    if (state == PAD_STATE_STABLE || state == PAD_STATE_FINDCTP1) {
+        if (!o.analogSet && state == PAD_STATE_STABLE) {
+            padSetMainMode(port, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
+            o.analogSet = true;
+        } else {
+            struct padButtonStatus st;
+            if (padRead(port, 0, &st) != 0 && st.mode && st.btns) {
+                pad->buttons = 0xFFFFu ^ st.btns;
+                if ((st.mode >> 4) == 0x7) {
+                    pad->lx = st.ljoy_h; pad->ly = st.ljoy_v;
+                    pad->rx = st.rjoy_h; pad->ry = st.rjoy_v;
+                    if (!pad->rx && !pad->ry) pad->rx = 1;
                 }
+                return true;
             }
-        } else if (state == PAD_STATE_DISCONN) {
-            o.analogSet = false;
         }
+    } else if (state == PAD_STATE_DISCONN) {
+        o.analogSet = false;
     }
-
-    if (readUsbPad(port, pad)) {
-        o.usbActive = true;
-        return true;
-    }
-
-    o.usbActive = false;
     return false;
 }
 }
 
 void inputPeekPlayer(int port, InputPad* pad) {
-    if (s_wake < 0) { readPad(port, pad); return; }
     Port& o = s_port[port];
+    InputPad usb;
+    if (readUsbPad(port, &usb)) {
+        o.usbActive = true;
+        DI();
+        const unsigned int tap = usb.buttons & ~o.now.buttons;
+        o.now = usb;
+        o.tapped = 0;
+        o.unread = 0;
+        EI();
+        *pad = usb;
+        pad->buttons |= tap;
+        return;
+    }
+    o.usbActive = false;
+
+    if (s_wake < 0) { readDs2Pad(port, pad); return; }
     freshen(port);
     DI();
     *pad = o.now;
@@ -165,10 +169,17 @@ void inputPeek(InputPad* pad) { inputPeekPlayer(0, pad); }
 bool inputSecondPad() { return s_port[1].analogSet || s_port[1].usbActive; }
 void inputSticks(InputPad* pad) {
     const int port = g_level.currentPlayerIdx();
-    if (s_wake < 0) { readPad(port, pad); return; }
+    Port& o = s_port[port];
+    if (o.usbActive) {
+        DI();
+        *pad = o.now;
+        EI();
+        return;
+    }
+    if (s_wake < 0) { readDs2Pad(port, pad); return; }
     freshen(port);
     DI();
-    *pad = s_port[port].now;
+    *pad = o.now;
     EI();
 }
 
